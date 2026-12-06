@@ -1,0 +1,45 @@
+{
+    "build": {
+    "appId": "ai.muse.desktop.personal",
+    "extraResources": [
+      {
+        "from": "native/muse-capture/target/release/muse-capture.exe",
+        "to": "muse-capture.exe"
+      }
+    ],
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "oneClick": false,
+      "shortcutName": "Muse"
+    },
+    "productName": "Muse",
+    "win": {
+      "icon": "src/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "signAndEditExecutable": false
+    }
+  },
+  "description": "Muse for Windows (personal build): chat window + tray quick chat + read-only file bridge for Muse over Tailscale",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "main": "src/main.js",
+  "name": "muse-desktop",
+  "private": true,
+  "scripts": {
+    "build:capture": "powershell -NoProfile -ExecutionPolicy Bypass -File native/muse-capture/build.ps1",
+    "dist": "electron-builder --win",
+    "start": "electron .",
+    "test": "node test/run-all.js",
+    "test-bridge": "node test/bridge.test.js"
+  },
+  "version": "0.16.1"
+}

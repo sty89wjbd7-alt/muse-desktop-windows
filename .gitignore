@@ -1,0 +1,32 @@
+# Runtime / personal data (never commit)
+panel.md
+radar.json
+repos.json
+skills.json
+credentials.json
+commands.json
+home.json
+pc/home.json
+authz.json
+settings.json
+src/build-config.json
+theme-probe.json
+chat-probe.json
+capture-diag.json
+deeplink.log
+invocations.jsonl*
+token*
+*.token
+screenshots/
+
+# Build & local dev artifacts
+node_modules/
+dist/
+parts/
+update-payload/
+update-parts/
+native/muse-capture/target/
+*.zip
+*.exe
+*.asar
+mockup/

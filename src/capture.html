@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; cursor: crosshair; background: #000; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; user-select: none; }
+  #shot { position: fixed; inset: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+  #sel { position: fixed; display: none; border: 2px solid #e8833a; box-shadow: 0 0 0 9999px rgba(0,0,0,0.45); z-index: 5; pointer-events: none; }
+  #anno-canvas { position: fixed; display: none; z-index: 6; cursor: crosshair; }
+  #tip { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(20,18,15,0.86); color: #fff; font-size: 13px; padding: 7px 16px; border-radius: 999px; z-index: 12; pointer-events: none; white-space: nowrap; }
+  #size { position: fixed; display: none; background: rgba(20,18,15,0.86); color: #ffd9ae; font-size: 12px; padding: 3px 9px; border-radius: 6px; z-index: 12; pointer-events: none; }
+  #anno-bar {
+    position: fixed; display: none; align-items: center; gap: 4px; padding: 6px 8px;
+    background: rgba(24, 24, 28, 0.94); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 10px; box-shadow: 0 8px 26px rgba(0,0,0,0.45); z-index: 20; cursor: default;
+    backdrop-filter: blur(8px);
+  }
+  #anno-bar.show { display: flex; }
+  .ab-sep { width: 1px; height: 20px; background: rgba(255,255,255,0.18); margin: 0 3px; }
+  .ab-btn {
+    height: 28px; padding: 0 9px; border: 1px solid transparent; border-radius: 6px;
+    background: transparent; color: #ececf0; font-family: inherit; font-size: 12px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .ab-btn:hover { background: rgba(255,255,255,0.12); }
+  .ab-btn.active { background: rgba(232, 131, 58, 0.28); border-color: #e8833a; color: #ffd9ae; font-weight: 600; }
+  .ab-btn.primary { background: #e8833a; color: #fff; font-weight: 600; }
+  .ab-btn.primary:hover { background: #f29248; }
+  .ab-btn.send { background: #2e7cf6; color: #fff; font-weight: 600; }
+  .ab-btn.send:hover { background: #468cf8; }
+  .ab-btn.cancel:hover { background: rgba(214, 69, 69, 0.35); color: #ffb4b4; }
+  .ab-btn:disabled { opacity: 0.4; cursor: default; }
+
+  /* ================= v0.15.2 UI polish ================= */
+  #tip, #size {
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+    font-variant-numeric: tabular-nums;
+  }
+  #tip { letter-spacing: .01em; }
+  #size { border-radius: 7px; }
+  #anno-bar {
+    transition: opacity .16s ease, transform .16s ease;
+    animation: annoBarIn .18s cubic-bezier(.2, .8, .2, 1);
+  }
+  @keyframes annoBarIn { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
+  .ab-btn {
+    transition: background .16s ease, color .16s ease, border-color .16s ease, transform .12s ease, opacity .16s ease;
+  }
+  .ab-btn:active:not(:disabled) { transform: scale(.96); }
+  .ab-btn:focus-visible { outline: 2px solid rgba(255, 217, 174, .85); outline-offset: 1px; }
+  .ab-sep { border-radius: 999px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <img id="shot" alt="" />
+  <div id="sel"></div>
+  <canvas id="anno-canvas"></canvas>
+  <div id="tip" data-i18n="cap.tip">拖动鼠标框选要截的区域，松手后可标注或按 Enter/双击确认 · 直接双击截全屏 · 右键或 Esc 取消</div>
+  <div id="size"></div>
+  <div id="anno-bar">
+    <button class="ab-btn active" data-tool="rect" data-i18n="cap.rect" data-i18n-title="cap.rectTip" title="红框标注">红框</button>
+    <button class="ab-btn" data-tool="arrow" data-i18n="cap.arrow" data-i18n-title="cap.arrowTip" title="箭头标注">箭头</button>
+    <button class="ab-btn" data-tool="brush" data-i18n="cap.brush" data-i18n-title="cap.brushTip" title="画笔标注">画笔</button>
+    <button class="ab-btn" data-tool="mosaic" data-i18n="cap.mosaic" data-i18n-title="cap.mosaicTip" title="马赛克模糊打码">马赛克</button>
+    <button class="ab-btn" id="ab-undo" data-i18n="cap.undo" data-i18n-title="cap.undoTip" title="撤销上一笔 (Ctrl+Z)" disabled>撤销</button>
+    <span class="ab-sep"></span>
+    <button class="ab-btn primary" id="ab-save" data-i18n="cap.save" data-i18n-title="cap.saveTip" title="保存并复制 (Enter / 双击)">确认保存</button>
+    <button class="ab-btn" id="ab-copy" data-i18n="cap.copy" data-i18n-title="cap.copyTip" title="仅复制到剪贴板">复制</button>
+    <button class="ab-btn send" id="ab-send" data-i18n="cap.send" data-i18n-title="cap.sendTip" title="保存并发送给 Muse">发给 Muse</button>
+    <button class="ab-btn cancel" id="ab-cancel" data-i18n="cap.cancel" data-i18n-title="cap.cancelTip" title="取消 (Esc)">取消</button>
+  </div>
+<script src="locales.js"></script>
+<script>
+  const lang = (() => {
+    try { return new URLSearchParams(location.search).get("lang") || "zh"; } catch (_) { return "zh"; }
+  })();
+  const CT = (key, params) => (window.MuseLocales ? window.MuseLocales.t(lang, key, params) : key);
+  document.documentElement.lang = window.MuseLocales ? window.MuseLocales.localeTag(lang) : "zh-CN";
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = CT(el.getAttribute("data-i18n")); });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = CT(el.getAttribute("data-i18n-title")); });
+  const api = window.museCapture;
+  const img = document.getElementById("shot");
+  const sel = document.getElementById("sel");
+  const canvas = document.getElementById("anno-canvas");
+  const ctx = canvas.getContext("2d");
+  const tipEl = document.getElementById("tip");
+  const sizeEl = document.getElementById("size");
+  const barEl = document.getElementById("anno-bar");
+  const undoBtn = document.getElementById("ab-undo");
+
+  let phase = "idle"; // "idle" | "selecting" | "editing"
+  let startX = 0, startY = 0;
+  let selRect = null;
+  let activeTool = "rect";
+  let drawing = false;
+  let draft = null;
+  let annotations = [];
+  let submitted = false;
+
+  let baseCanvas = null;
+  let baseImgData = null;
+  let scaleX = 1, scaleY = 1;
+
+  api.getSource().then(async (src) => {
+    if (!src) { api.cancel(); return; }
+    img.src = src;
+    try { await img.decode(); } catch (_) {}
+    scaleX = (img.naturalWidth || window.innerWidth) / Math.max(1, window.innerWidth);
+    scaleY = (img.naturalHeight || window.innerHeight) / Math.max(1, window.innerHeight);
+    api.ready();
+  });
+
+  function rectFromEvent(e) {
+    const x = Math.min(startX, e.clientX);
+    const y = Math.min(startY, e.clientY);
+    const width = Math.abs(e.clientX - startX);
+    const height = Math.abs(e.clientY - startY);
+    return { x, y, width, height };
+  }
+
+  function updateToolbarPos(r) {
+    barEl.classList.add("show");
+    const bw = barEl.offsetWidth || 460;
+    const bh = barEl.offsetHeight || 40;
+    let top = r.y + r.height + 10;
+    if (top + bh > window.innerHeight - 8) {
+      top = r.y - bh - 10;
+    }
+    if (top < 8) {
+      top = Math.max(8, Math.min(window.innerHeight - bh - 8, r.y + r.height - bh - 10));
+    }
+    let left = r.x + r.width - bw;
+    left = Math.max(8, Math.min(window.innerWidth - bw - 8, left));
+    barEl.style.left = Math.round(left) + "px";
+    barEl.style.top = Math.round(top) + "px";
+  }
+
+  function enterEditMode(r) {
+    phase = "editing";
+    selRect = r;
+    const sw = Math.max(1, Math.round(r.width * scaleX));
+    const sh = Math.max(1, Math.round(r.height * scaleY));
+    const sx = Math.max(0, Math.round(r.x * scaleX));
+    const sy = Math.max(0, Math.round(r.y * scaleY));
+
+    canvas.width = sw;
+    canvas.height = sh;
+    canvas.style.left = r.x + "px";
+    canvas.style.top = r.y + "px";
+    canvas.style.width = r.width + "px";
+    canvas.style.height = r.height + "px";
+    canvas.style.display = "block";
+
+    baseCanvas = document.createElement("canvas");
+    baseCanvas.width = sw;
+    baseCanvas.height = sh;
+    const bctx = baseCanvas.getContext("2d");
+    bctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    baseImgData = bctx.getImageData(0, 0, sw, sh);
+
+    annotations = [];
+    draft = null;
+    redrawCanvas();
+    sizeEl.textContent = r.width + " × " + r.height;
+    tipEl.textContent = CT("cap.tipEdit");
+    updateToolbarPos(r);
+  }
+
+  function toCanvasPt(e) {
+    const cr = canvas.getBoundingClientRect();
+    const cx = Math.min(canvas.width, Math.max(0, (e.clientX - cr.left) * (canvas.width / Math.max(1, cr.width))));
+    const cy = Math.min(canvas.height, Math.max(0, (e.clientY - cr.top) * (canvas.height / Math.max(1, cr.height))));
+    return { x: cx, y: cy };
+  }
+
+  function drawArrow(c, x1, y1, x2, y2, lw) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return;
+    const angle = Math.atan2(dy, dx);
+    const headLen = Math.min(len * 0.45, Math.max(12, lw * 4.5));
+    const wing = Math.PI / 6.5;
+
+    c.strokeStyle = "#ef3b36";
+    c.fillStyle = "#ef3b36";
+    c.lineWidth = lw;
+    c.lineCap = "round";
+
+    const backX = x2 - headLen * 0.72 * Math.cos(angle);
+    const backY = y2 - headLen * 0.72 * Math.sin(angle);
+    c.beginPath();
+    c.moveTo(x1, y1);
+    c.lineTo(backX, backY);
+    c.stroke();
+
+    c.beginPath();
+    c.moveTo(x2, y2);
+    c.lineTo(x2 - headLen * Math.cos(angle - wing), y2 - headLen * Math.sin(angle - wing));
+    c.lineTo(x2 - headLen * Math.cos(angle + wing), y2 - headLen * Math.sin(angle + wing));
+    c.closePath();
+    c.fill();
+  }
+
+  function drawMosaicStroke(c, pts, cell, radius) {
+    if (!baseImgData || !pts || !pts.length) return;
+    const w = baseImgData.width, h = baseImgData.height, data = baseImgData.data;
+    const maxGx = Math.ceil(w / cell);
+    const maxGy = Math.ceil(h / cell);
+    const seen = new Set();
+
+    const markPoint = (px, py) => {
+      const gx0 = Math.max(0, Math.floor((px - radius) / cell));
+      const gx1 = Math.min(maxGx - 1, Math.floor((px + radius) / cell));
+      const gy0 = Math.max(0, Math.floor((py - radius) / cell));
+      const gy1 = Math.min(maxGy - 1, Math.floor((py + radius) / cell));
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const cx = (gx + 0.5) * cell;
+          const cy = (gy + 0.5) * cell;
+          if ((cx - px) * (cx - px) + (cy - py) * (cy - py) <= radius * radius) {
+            seen.add((gy << 16) | gx);
+          }
+        }
+      }
+    };
+
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) {
+        markPoint(pts[0].x, pts[0].y);
+        continue;
+      }
+      const p0 = pts[i - 1], p1 = pts[i];
+      const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      const steps = Math.max(1, Math.ceil(dist / Math.max(2, cell * 0.4)));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        markPoint(p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t);
+      }
+    }
+
+    for (const key of seen) {
+      const gx = key & 0xffff;
+      const gy = key >>> 16;
+      const x0 = gx * cell;
+      const y0 = gy * cell;
+      const cw = Math.min(cell, w - x0);
+      const ch = Math.min(cell, h - y0);
+      if (cw <= 0 || ch <= 0) continue;
+      let rSum = 0, gSum = 0, bSum = 0, count = 0;
+      for (let y = y0; y < y0 + ch; y++) {
+        let idx = (y * w + x0) * 4;
+        for (let x = 0; x < cw; x++) {
+          rSum += data[idx];
+          gSum += data[idx + 1];
+          bSum += data[idx + 2];
+          count++;
+          idx += 4;
+        }
+      }
+      if (!count) continue;
+      c.fillStyle = `rgb(${Math.round(rSum / count)},${Math.round(gSum / count)},${Math.round(bSum / count)})`;
+      c.fillRect(x0, y0, cw, ch);
+    }
+  }
+
+  function renderAnnotation(a) {
+    const strokeScale = Math.max(1, (scaleX + scaleY) / 2);
+    const lw = Math.max(2, Math.round(3 * strokeScale));
+    if (a.tool === "rect") {
+      ctx.strokeStyle = "#ef3b36";
+      ctx.lineWidth = lw;
+      ctx.strokeRect(a.x, a.y, a.w, a.h);
+    } else if (a.tool === "arrow") {
+      drawArrow(ctx, a.x1, a.y1, a.x2, a.y2, lw);
+    } else if (a.tool === "brush") {
+      if (!a.points || a.points.length < 2) return;
+      ctx.strokeStyle = "#ef3b36";
+      ctx.lineWidth = Math.max(3, Math.round(4 * strokeScale));
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(a.points[0].x, a.points[0].y);
+      for (let i = 1; i < a.points.length; i++) {
+        ctx.lineTo(a.points[i].x, a.points[i].y);
+      }
+      ctx.stroke();
+    } else if (a.tool === "mosaic") {
+      const cell = Math.max(8, Math.round(11 * strokeScale));
+      const radius = Math.max(12, Math.round(15 * strokeScale));
+      drawMosaicStroke(ctx, a.points, cell, radius);
+    }
+  }
+
+  function redrawCanvas() {
+    if (!baseCanvas) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(baseCanvas, 0, 0);
+    for (const a of annotations) renderAnnotation(a);
+    if (draft) renderAnnotation(draft);
+    undoBtn.disabled = annotations.length === 0;
+  }
+
+  function hasMeaningfulAnno(a) {
+    if (!a) return false;
+    const minPx = 4 * Math.max(1, scaleX);
+    if (a.tool === "rect") return a.w >= minPx && a.h >= minPx;
+    if (a.tool === "arrow") return Math.hypot(a.x2 - a.x1, a.y2 - a.y1) >= minPx;
+    if (a.tool === "brush" || a.tool === "mosaic") {
+      if (!a.points || a.points.length < 2) return false;
+      let span = 0;
+      const p0 = a.points[0];
+      for (const p of a.points) span = Math.max(span, Math.hypot(p.x - p0.x, p.y - p0.y));
+      return span >= minPx;
+    }
+    return false;
+  }
+
+  function commitAction(action) {
+    if (submitted) return;
+    submitted = true;
+    const rect = selRect || { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+    let annotatedDataUrl = "";
+    if (phase === "editing" && annotations.length > 0 && canvas.width > 0 && canvas.height > 0) {
+      redrawCanvas();
+      annotatedDataUrl = canvas.toDataURL("image/png");
+    }
+    api.done({ rect, action, annotatedDataUrl });
+  }
+
+  barEl.querySelectorAll("[data-tool]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      activeTool = btn.dataset.tool;
+      barEl.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
+    });
+  });
+  undoBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (annotations.length) {
+      annotations.pop();
+      redrawCanvas();
+    }
+  });
+  document.getElementById("ab-save").addEventListener("click", (e) => { e.stopPropagation(); commitAction("save"); });
+  document.getElementById("ab-copy").addEventListener("click", (e) => { e.stopPropagation(); commitAction("copy"); });
+  document.getElementById("ab-send").addEventListener("click", (e) => { e.stopPropagation(); commitAction("send"); });
+  document.getElementById("ab-cancel").addEventListener("click", (e) => { e.stopPropagation(); api.cancel(); });
+  barEl.addEventListener("pointerdown", (e) => e.stopPropagation());
+  barEl.addEventListener("dblclick", (e) => e.stopPropagation());
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (phase !== "editing" || e.button !== 0) return;
+    e.stopPropagation();
+    drawing = true;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    const pt = toCanvasPt(e);
+    if (activeTool === "rect") {
+      draft = { tool: "rect", startX: pt.x, startY: pt.y, x: pt.x, y: pt.y, w: 0, h: 0 };
+    } else if (activeTool === "arrow") {
+      draft = { tool: "arrow", x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+    } else if (activeTool === "brush" || activeTool === "mosaic") {
+      draft = { tool: activeTool, points: [pt] };
+    }
+    redrawCanvas();
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drawing || !draft) return;
+    const pt = toCanvasPt(e);
+    if (draft.tool === "rect") {
+      draft.x = Math.min(draft.startX, pt.x);
+      draft.y = Math.min(draft.startY, pt.y);
+      draft.w = Math.abs(pt.x - draft.startX);
+      draft.h = Math.abs(pt.y - draft.startY);
+    } else if (draft.tool === "arrow") {
+      draft.x2 = pt.x;
+      draft.y2 = pt.y;
+    } else if (draft.tool === "brush" || draft.tool === "mosaic") {
+      draft.points.push(pt);
+    }
+    redrawCanvas();
+  });
+
+  canvas.addEventListener("pointerup", (e) => {
+    if (!drawing) return;
+    drawing = false;
+    if (draft && hasMeaningfulAnno(draft)) {
+      annotations.push(draft);
+    }
+    draft = null;
+    redrawCanvas();
+  });
+
+  canvas.addEventListener("dblclick", (e) => {
+    if (phase !== "editing") return;
+    e.stopPropagation();
+    commitAction("save");
+  });
+
+  window.addEventListener("pointerdown", (e) => {
+    if (e.button === 2) { api.cancel(); return; }
+    if (e.button !== 0 || phase !== "idle") return;
+    phase = "selecting";
+    startX = e.clientX;
+    startY = e.clientY;
+    sel.style.display = "block";
+    sel.style.left = startX + "px";
+    sel.style.top = startY + "px";
+    sel.style.width = "0px";
+    sel.style.height = "0px";
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (phase !== "selecting") return;
+    const r = rectFromEvent(e);
+    sel.style.left = r.x + "px"; sel.style.top = r.y + "px";
+    sel.style.width = r.width + "px"; sel.style.height = r.height + "px";
+    sizeEl.style.display = "block";
+    sizeEl.style.left = r.x + "px"; sizeEl.style.top = Math.max(2, r.y - 26) + "px";
+    sizeEl.textContent = CT("cap.sizeHint", { w: r.width, h: r.height });
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (phase !== "selecting") return;
+    const r = rectFromEvent(e);
+    if (r.width < 8 || r.height < 8) {
+      phase = "idle";
+      sel.style.display = "none";
+      sizeEl.style.display = "none";
+      return;
+    }
+    enterEditMode(r);
+  });
+
+  window.addEventListener("dblclick", () => {
+    if (phase === "idle") {
+      selRect = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+      commitAction("save");
+    } else if (phase === "editing") {
+      commitAction("save");
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      api.cancel();
+    } else if (e.key === "Enter" && phase === "editing") {
+      e.preventDefault();
+      commitAction("save");
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && phase === "editing") {
+      e.preventDefault();
+      if (annotations.length) {
+        annotations.pop();
+        redrawCanvas();
+      }
+    }
+  });
+
+  window.addEventListener("contextmenu", (e) => { e.preventDefault(); api.cancel(); });
+  window.addEventListener("pointerdown", (e) => { if (e.button === 2) api.cancel(); }, true);
+</script>
+</body>
+</html>
