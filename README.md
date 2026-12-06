@@ -35,6 +35,24 @@ Muse Desktop pairs an embedded `muse.ai` chat window with a theme-synced, collap
 - **Centered Bottom Toolbar**: Capture, Latest Shot, Quick Commands drawer (`commands.json`), one-shot Send Clipboard (`Ctrl+Alt+Q`), quick links, an **Authorized Folders** popover (`#tb-authz`), host & 3-state **Tailscale** status indicators, theme picker, and version rollback manager.
 - **Trilingual UI (`zh` / `en` / `ja`)**: Instant live UI switching with automatic system locale detection (`auto`).
 
+## Screenshots
+
+**Home** — Markdown checklist panel (`panel.md`) with local host status:
+
+![Home panel](docs/screenshots/home-panel.png)
+
+**Quota Radar** — account quota dashboard:
+
+![Quota radar](docs/screenshots/quota-radar.png)
+
+**Repos** — local repository inventory:
+
+![Repos](docs/screenshots/repos.png)
+
+**Skills** — installed skills inventory:
+
+![Skills](docs/screenshots/skills.png)
+
 ## Architecture
 
 ```text
