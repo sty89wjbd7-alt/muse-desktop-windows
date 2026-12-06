@@ -35,6 +35,24 @@ Muse Desktop 将 `muse.ai` 主对话窗与可跟随主题色的可折叠右侧�
 - **居中底部工具栏**：集中放置截图、最新截图、常用口令抽屉（`commands.json`）、一键发剪贴板（`Ctrl+Alt+Q`）、快捷入口、「授权访问」弹出浮层（自动去重 + 今日读取计数）、宿主与三态 **Tailscale** 状态灯、主题色切换与版本管理弹窗。
 - **中 / 英 / 日三语界面**：支持跟随系统语言或即时无重启热切换（`src/locales.js`）。
 
+## 界面截图
+
+**主页** —— Markdown 清单面板（`panel.md`）与本地状态：
+
+![主页清单](docs/screenshots/home-panel.png)
+
+**额度雷达** —— 账号额度总览：
+
+![额度雷达](docs/screenshots/quota-radar.png)
+
+**仓库清单** —— 本地仓库一览：
+
+![仓库清单](docs/screenshots/repos.png)
+
+**技能页** —— 已装技能一览：
+
+![技能页](docs/screenshots/skills.png)
+
 ## 架构简图
 
 ```text
